@@ -28,6 +28,21 @@ A missing or unusable companion appears empty and adding reports failure.
 Native input decoding runs before book-only interception, retaining orientation
 mapping and the double-Previous route. Native forward seek also skipped chapters
 at its boundary, so simply remapping short clicks to held events was insufficient.
+With the screen off, the decoder's conversion branch at 0x03063b88 (inside
+0x03063242, guarded by the screen-off flag) turns directional messages into
+native MusicService commands (skip/restart machinery, flag 437/438 polling) and
+returns 0 before any key-site filter sees them; that is why screen-off Prev/Next
+skipped tracks instead of seeking. A 4-byte hook at that branch entry now calls
+the resident stub, which reuses the same book-only filter (`playback_active==1`,
+directional keys 4/8, consumed phases 1-5, seek on phases 2-4). A consumed
+message returns 0 through the native screen-off cleanup path; every other event
+restores the overwritten literal load (r1=0x40000004) and resumes the native
+conversion unchanged, so music, sorted-folder track order, menus and other keys
+keep stock behavior. Music and sorted-folder playback intentionally never seek
+here. A decoder-return epilogue wrapper (global_key.S) is present in the payload
+but its three patch hooks are not registered in the image layout; registering
+them would extend the same filter to screen-on decoder returns from callers
+outside the module 27 key site.
 Book seeks now pause, wait for owned DMA to drain, use native absolute seek, and
 restore the original pause state. Targets use audible source time and stop at
 zero or one second before duration (zero for clips no longer than one second).

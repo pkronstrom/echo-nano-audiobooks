@@ -38,6 +38,8 @@ int playback_seek_request(int direction);
  * selected mark and physical target before and after draining audio. */
 int playback_bookmarks_open(void);
 int playback_bookmark_jump(u32 index);
+/* Decoder-return remap for Prev/Next, shared by every native key caller. */
+u32 playback_global_key(u32 message);
 int playback_rate_request(u32 quarters);
 int playback_rate_poll(void);
 void playback_rate_cancel(void);

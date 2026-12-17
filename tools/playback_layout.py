@@ -110,6 +110,7 @@ HOOKS={
     'player_controls_uninit_pointer':(27,0x0300e6d4,4,None),
     'player_controls_key':(27,0x0307bc7e,4,0x03063242),
     'player_controls_guard':(27,0x0307a3d4,36,None),
+    'screenoff_key':(0,0x03063b88,4,None),
     'player_speed_menu_action_0':(32,0x0307a7f4,4,None),
     'player_speed_menu_action_guard':(32,0x0307a79c,48,None),
     'player_speed_menu_no_print_back':(32,0x0307a61a,4,None),

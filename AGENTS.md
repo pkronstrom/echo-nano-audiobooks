@@ -721,3 +721,76 @@ builds/device-check/content-navigation-stage-20261018-193547/result.json.
 No SD content changes, raw flash or bootloader operations. Installation and
 first boot await user observation; screen/menu/folder acceptance is pending.
 20261120 remains the last photographed running candidate. No commit or push.
+
+## Screen-off Prev/Next seek — 2026-12-17
+
+Candidate 20261203/recovery 20261204 makes audiobook Prev/Next seek ±10 s while
+the screen is off, instead of the native track skip. Root cause: the key
+decoder 0x03063242's screen-off conversion branch at 0x03063b88 turns
+directional messages (phase 2-5, key 4/8) into MusicService skip commands
+(0x3080bda cmd 237/249/250/238, flags 437/438) and returns 0 before any filter
+sees them. Fix: 4-byte hook at 0x03063b88 to resident stub
+playback_screenoff_key_hook, which reuses playback_global_key (book-only
+filter, playback_active==1); consumed messages take the native cleanup/return-0
+path at 0x3063c3c, everything else restores r1=0x40000004 and resumes native.
+Sorted-folder/music Prev/Next intentionally keep native track order; a working-
+tree regression (truthy gate) was reverted. The earlier 0x3067f18 hook attempt
+was removed: that address is a table/calibration reader, not a skip dispatcher.
+The staged global_key_return_* epilogue patches remain compiled but unregistered
+in HOOKS; registering them is future optional work, not done here.
+
+616 tests passed in 556.678s (11 in test_player_controls_arm, incl. 5 new
+screen-off Unicorn tests; harness now resolves addresses via nm). Hook bytes at
+0x03063b88 verified in the image (35f03cb9, stock 3149601a). Payload within
+unchanged boundaries: playback text 28008/BSS 27952. Custom SHA256:
+d31ecba1d01340ce14a70ad37e21f832f727981a4d584d37d039a7ee1ded1c4f. Recovery
+SHA256: 1cb5d34dd816c230d7bd753481fc504a71db929fa23b30917c00f2b4ecdc314c.
+No agent device staging, commit or push this session; user reports the screen-
+off seek "seems to work on first sight" - full hardware acceptance (hold,
+double-press, folder/music regressions, boot behavior) is pending. Native key
+pipeline map, MusicService findings, disproved hypotheses and tooling notes:
+docs/screenoff-key-investigation.md. 20261203 is SUPERSEDED same day; see the
+play/pause regression fix below. Do not stage or release 20261203.
+
+## Play/pause regression fix — 2026-12-17 (supersedes 20261203)
+
+Field test of 20261203: screen-off PHYSICAL play/pause did nothing, while book
+Prev/Next seek, wired-headset play/pause, volume and screen-wake all still
+worked. Cause: the 4-byte window at 0x3063b88 covers both
+`ldr r1,[pc,#196]` and `subs r0,r4,r1`; the stub reproduced only the literal
+load. The skipped r0 = r4-0x40000004 is dead on equal/less paths but live on
+the native greater-than chain at 0x3063bc8 (4→flag 438, 0x3c→flag 439 — the
+screen-off physical play/pause candidate, 0x10000000/+4→phase-5 helpers+cmd
+238), so every unconsumed message above 0x40000004 lost its native action.
+Fix: the stub re-executes the subs on its native path; tests now assert r0 at
+the native resume point (first version passed because the hook only checked
+r4/r1). Superseding candidate 20261205/recovery 20261206 passes 616/616 tests
+in 555.9s; payload unchanged 28008 text/27952 BSS; hook bytes verified in
+image. Custom SHA256:
+ababf000bcddf53c706d2dc3039af4e09e1816bbed008ee1aa942764c81bbff2. Recovery
+SHA256:
+c4787b54b74a4dbe06a10f1f4e66a6a81d660a41aec50aacd57d7d9726055123. No device
+staging, commit or push. User completed the 20261205 hardware checklist:
+screen-off physical play/pause, Prev/Next book seek, folder/music native track
+skip, and all other buttons verified working. Folder/music skipping screen-off
+is by design (book-only filter, playback_active==1; sorted-folder track
+navigation requires native prev/next) and is explained with the native cmd 272
+relative-jump mechanism in docs/screenoff-key-investigation.md §13. The §12
+play/pause acceptance item is closed; earlier standing items (first-post-update
+boot anomaly, 20261201 baseline) are unaffected.
+
+## Dead-code inventory — 2026-12-17
+
+228 B of dead payload text (0 B BSS) is inventoried in
+docs/screenoff-key-investigation.md §14 with exact cleanup paths: ~16 B
+`playback_global_decoder_return` + the three unregistered
+`global_key_return_*` hook patches are PR-introduced and deliberately kept
+(wire via HOOKS or delete the four files; keep the live 2 B
+`playback_global_key` trampoline); 212 B of pre-existing prototype speed API
+(`speed_reset`/`speed_packet_init`/`speed_packet_position`, pulled in by
+`playback/speed_core.c` including experiments/audiobook_speed/speed.c) is
+tracked upstream as issue #2 with a guard-macro fix — do not fix it in the
+screen-off branch. Rescan method: `nm -g --print-size` on playback.elf plus
+word-boundary greps (plain `speed_reset` greps conflate the live
+`playback_speed_reset`). PR #1 carries a reviewer comment on the
+PR-introduced part.
